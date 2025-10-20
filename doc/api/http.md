@@ -1708,14 +1708,13 @@ server `shouldUpgradeCallback` option.
 Listening to this event is optional and clients cannot insist on a protocol
 change.
 
-After this event is emitted, the request's socket will not have a `'data'`
-event listener, meaning it will need to be bound in order to handle data
-sent to the server on that socket.
-
-In the (uncommon) case that the incoming request has a body, this event will
-not be emitted until the body has been fully received. This differs from normal
-`'request'` event handling, but ensures that all data received on the socket
-is part of the upgraded protocol, not the initial request.
+In the uncommon case that the incoming request has a body, this body will be
+parsed as normal separate to the upgrade stream, and the raw socket data will
+only begin after it has completed. To ensure that reading from the socket isn't
+blocked bv waiting for the request body to be read, any reads on the socket
+will start the request body flowing automatically. If you want to read the
+request body, ensure that you do so (i.e. you attach `'data'` listeners)
+before starting to read from the upgraded socket.
 
 If an upgrade is accepted by `shouldUpgradeCallback` but no event handler
 is registered then the socket is destroyed, resulting in an immediate

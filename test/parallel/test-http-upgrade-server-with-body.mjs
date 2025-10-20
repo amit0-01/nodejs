@@ -1,0 +1,206 @@
+import * as common from '../common/index.mjs';
+import * as assert from 'assert';
+import * as http from 'http';
+import * as net from 'net';
+
+async function createServer({ expectedBodyLength }) {
+  const server = http.createServer();
+
+  server.on('request', common.mustNotCall());
+
+  server.on('upgrade', function(req, socket, upgradeHead) {
+    // Confirm the upgrade:
+    socket.write('HTTP/1.1 101 Switching Protocols\r\n' +
+                'Upgrade: custom-protocol\r\n' +
+                'Connection: Upgrade\r\n' +
+                '\r\n');
+
+    // Read and validate the request body, if and only if expectedBodyLength is set:
+    if (expectedBodyLength !== undefined) {
+      let reqBody = '';
+      req.on('data', (str) => { reqBody += str; });
+      req.on('end', common.mustCall(() => {
+        assert.strictEqual(reqBody.length, expectedBodyLength);
+      }));
+    }
+
+    let socketData = upgradeHead;
+
+    // Collect the raw protocol data and check it:
+    socket.on('data', common.mustCall((d) => {
+      socketData = Buffer.concat([socketData, d]);
+      assert.strictEqual(socketData.toString(), 'upgrade head\npost-upgrade message');
+      socket.end();
+    }));
+  });
+
+  await new Promise((resolve) => server.listen(0, () => resolve()));
+
+  return server;
+}
+
+async function testUpgradeWithBody() {
+  const server = await createServer({ expectedBodyLength: 12 });
+
+  const conn = net.createConnection(server.address().port);
+  conn.setEncoding('utf8');
+
+  await new Promise((resolve) => conn.on('connect', resolve));
+
+  // Write request headers, body & upgrade head all together:
+  conn.write(
+    'POST / HTTP/1.1\r\n' +
+    'host: localhost\r\n' +
+    'Upgrade: custom-protocol\r\n' +
+    'Connection: Upgrade\r\n' +
+    'transfer-encoding: chunked\r\n' +
+    '\r\n' +
+    'C\r\nrequest body\r\n' + // 12 byte body sent immediately
+    '0\r\n\r\n' +
+    'upgrade head'
+  );
+
+  const response = await new Promise((resolve) => conn.once('data', resolve));
+  assert.ok(response.startsWith('HTTP/1.1 101 Switching Protocols\r\n'));
+
+  // Send more data after connection is confirmed:
+  conn.write('\npost-upgrade message');
+
+  await new Promise((resolve) => conn.on('end', resolve));
+  conn.end();
+
+  server.close();
+}
+
+async function testUpgradeWithLargeBody() {
+  const server = await createServer({ expectedBodyLength: 100_000 });
+
+  const conn = net.createConnection(server.address().port);
+  conn.setEncoding('utf8');
+
+  await new Promise((resolve) => conn.on('connect', resolve));
+
+  // Write request headers, leave the body pending:
+  conn.write(
+    'POST / HTTP/1.1\r\n' +
+    'host: localhost\r\n' +
+    'Upgrade: custom-protocol\r\n' +
+    'Connection: Upgrade\r\n' +
+    'transfer-encoding: chunked\r\n' +
+    '\r\n'
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  // Write the large body and part of the initial upgrade data.
+  for (let i = 0; i < 20_000; i++) {
+    conn.write('5\r\nhello\r\n'); // 10 byte chunk = 5 byte body
+  }
+
+  // End body and then send upgrade head
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  conn.write(
+    '0\r\n\r\n' +
+    'upgrade head'
+  );
+
+  const response = await new Promise((resolve) => conn.once('data', resolve));
+  assert.ok(response.startsWith('HTTP/1.1 101 Switching Protocols\r\n'));
+
+  // Send more data after connection is confirmed:
+  conn.write('\npost-upgrade message');
+
+  await new Promise((resolve) => conn.on('end', resolve));
+  conn.end();
+
+  server.close();
+}
+
+async function testUpgradeWithUnreadBody() {
+  const server = await createServer({
+    expectedBodyLength: undefined // Don't read the request body at all
+  });
+
+  const conn = net.createConnection(server.address().port);
+  conn.setEncoding('utf8');
+
+  await new Promise((resolve) => conn.on('connect', resolve));
+
+  // Write request headers, body & upgrade head all together:
+  conn.write(
+    'POST / HTTP/1.1\r\n' +
+    'host: localhost\r\n' +
+    'Upgrade: custom-protocol\r\n' +
+    'Connection: Upgrade\r\n' +
+    'transfer-encoding: chunked\r\n' +
+    '\r\n' +
+    'C\r\nrequest body\r\n' + // 12 byte body sent immediately
+    '0\r\n\r\n' +
+    'upgrade head'
+  );
+
+  const response = await new Promise((resolve) => conn.once('data', resolve));
+  assert.ok(response.startsWith('HTTP/1.1 101 Switching Protocols\r\n'));
+
+  // Send more data after connection is confirmed:
+  conn.write('\npost-upgrade message');
+
+  await new Promise((resolve) => conn.on('end', resolve));
+  conn.end();
+
+  server.close();
+}
+
+async function testUpgradeWithUnreadLargeBody() {
+  const server = await createServer({
+    expectedBodyLength: undefined // Don't read the request body at all
+  });
+
+  const conn = net.createConnection(server.address().port);
+  conn.setEncoding('utf8');
+
+  await new Promise((resolve) => conn.on('connect', resolve));
+
+  // Write request headers, leave the body pending:
+  conn.write(
+    'POST / HTTP/1.1\r\n' +
+    'host: localhost\r\n' +
+    'Upgrade: custom-protocol\r\n' +
+    'Connection: Upgrade\r\n' +
+    'transfer-encoding: chunked\r\n' +
+    '\r\n'
+  );
+
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  // Write the large body and part of the initial upgrade data.
+  for (let i = 0; i < 20_000; i++) {
+    conn.write('5\r\nhello\r\n'); // 10 byte chunk = 5 byte body
+  }
+
+  // End body and then send upgrade head
+  await new Promise((resolve) => setTimeout(resolve, 10));
+
+  conn.write(
+    '0\r\n\r\n' +
+    'upgrade head'
+  );
+
+  const response = await new Promise((resolve) => conn.once('data', resolve));
+  assert.ok(response.startsWith('HTTP/1.1 101 Switching Protocols\r\n'));
+
+  // Send more data after connection is confirmed:
+  conn.write('\npost-upgrade message');
+
+  await new Promise((resolve) => conn.on('end', resolve));
+  conn.end();
+
+  server.close();
+
+}
+
+await testUpgradeWithBody();
+await testUpgradeWithLargeBody();
+await testUpgradeWithUnreadBody();
+await testUpgradeWithUnreadLargeBody();
