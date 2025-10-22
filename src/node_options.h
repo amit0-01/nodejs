@@ -368,6 +368,7 @@ class PerProcessOptions : public Options {
 #endif
 
   bool disable_wasm_trap_handler = false;
+  bool disable_js_source_phase_imports = false;
 
   // Per-process because reports can be triggered outside a known V8 context.
   bool report_on_fatalerror = false;
