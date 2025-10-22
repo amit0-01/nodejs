@@ -1419,6 +1419,10 @@ PerProcessOptionsParser::PerProcessOptionsParser(
       "performance.",
       &PerProcessOptions::disable_wasm_trap_handler,
       kAllowedInEnvvar);
+  AddOption("--disable_js_source_phase_imports",
+            "Disable JavaScript source phase imports.",
+            &PerProcessOptions::disable_js_source_phase_imports,
+            kAllowedInEnvvar);
 }
 
 inline std::string RemoveBrackets(const std::string& host) {
