@@ -1713,7 +1713,7 @@ change.
 In the uncommon case that the incoming request has a body, this body will be
 parsed as normal separate to the upgrade stream, and the raw socket data will
 only begin after it has completed. To ensure that reading from the socket isn't
-blocked bv waiting for the request body to be read, any reads on the socket
+blocked by waiting for the request body to be read, any reads on the socket
 will start the request body flowing automatically. If you want to read the
 request body, ensure that you do so (i.e. you attach `'data'` listeners)
 before starting to read from the upgraded socket.
