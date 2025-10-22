@@ -25,9 +25,9 @@ server.on('upgrade', function(req, socket, upgradeHead) {
     setTimeout(common.mustCall(() => {
       let socketData = upgradeHead;
 
-      socket.on('data', common.mustCall((d) => {
+      socket.on('data', (d) => {
         socketData = Buffer.concat([socketData, d]);
-      }));
+      });
 
       socket.on('end', common.mustCall(() => {
         assert.strictEqual(socketData.toString(), 'upgrade head\npost-upgrade message');

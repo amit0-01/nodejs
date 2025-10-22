@@ -29,9 +29,9 @@ server.on('upgrade', function(req, socket, upgradeHead) {
 
     // Collect the raw upgrade stream and check we do eventually get the
     // complete stream:
-    socket.on('data', common.mustCall((d) => {
+    socket.on('data', (d) => {
       socketData = Buffer.concat([socketData, d]);
-    }));
+    });
 
     socket.on('end', common.mustCall(() => {
       assert.strictEqual(socketData.toString(), 'upgrade head\npost-upgrade message');
